@@ -392,6 +392,10 @@
     .compose-text-ctls button:hover { background: rgba(128,128,128,0.16); color: var(--text-main); }
     .compose-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; margin: 0 16px; border-top: 1px solid var(--border-color); padding-left: 0; padding-right: 0; }
     @media (max-width: 640px) { .compose-foot { position: sticky; bottom: 0; background: var(--bg-card); padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
+    .compose-draft { display: flex; align-items: center; gap: 12px; padding: 7px 16px; font-size: 12px; color: var(--text-sub); border-bottom: 1px solid var(--border-color); }
+    .compose-draft span { flex: 1; min-width: 0; }
+    .compose-draft button { flex-shrink: 0; font-weight: 700; color: var(--text-main); padding: 4px 0; }
+    .compose-draft button:hover { text-decoration: underline; }
     .compose-tools { display: flex; align-items: center; margin-left: -8px; flex-wrap: nowrap; overflow-x: auto; }
     .compose-tool { color: var(--accent); width: 34px; height: 34px; }
     .compose-tool:hover { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -483,7 +487,7 @@
         <div class="px-3 pt-1 pb-4 flex items-center gap-2.5">
           <img src="./icons/favicon.svg" alt="" class="w-8 h-8">
           <span class="text-xl font-extrabold tracking-tight eva-title">X-Note</span>
-          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.6</span>
+          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.7</span>
         </div>
         <div class="eva-only eva-sys">PERSONAL ARCHIVE SYSTEM<br>STATUS: <b>ONLINE</b></div>
         <button id="nav-btn-all" onclick="setFilter('all')" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 transition text-[15px]">
@@ -503,6 +507,9 @@
         </button>
         <button onclick="openDisplayModal()" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 theme-sub hover:text-white transition text-[15px]">
           <i data-lucide="sliders" class="w-5 h-5"></i> <span>表示・文字・配色</span>
+        </button>
+        <button onclick="openTrashModal()" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 theme-sub hover:text-white transition text-[15px]">
+          <i data-lucide="trash-2" class="w-5 h-5"></i> <span>ゴミ箱</span>
         </button>
 
         <div class="pt-4">
@@ -669,6 +676,13 @@
         <span id="modal-mode-label" class="compose-mode">新規ポスト</span>
       </div>
 
+      <!-- 書きかけを復元したときのお知らせ -->
+      <div id="draft-bar" class="hidden compose-draft">
+        <span id="draft-bar-msg"></span>
+        <button id="draft-restore-btn" onclick="restorePendingDraft()" class="hidden">復元する</button>
+        <button onclick="discardDraft()">破棄する</button>
+      </div>
+
       <!-- 本文：左にアイコン、右に入力欄（本家Xと同じ並び） -->
       <div class="compose-body">
         <img id="compose-avatar" src="" alt="" class="compose-avatar rounded-full object-cover">
@@ -764,7 +778,7 @@
   <!-- 3. 表示・フォントサイズ・行間・余白・配色モーダル -->
   <!-- ========================================================================= -->
   <div id="display-modal" onclick="if(event.target === this) closeDisplayModal()" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div onclick="event.stopPropagation()" class="w-full max-w-md theme-card border theme-border rounded-2xl p-5 space-y-4">
+    <div onclick="event.stopPropagation()" style="max-height: 100%; overflow-y: auto;" class="w-full max-w-md theme-card border theme-border rounded-2xl p-5 space-y-4">
       <div class="flex items-center justify-between border-b theme-border pb-3">
         <h3 class="font-bold text-base">表示・フォント・配色の設定</h3>
         <button onclick="closeDisplayModal()" class="p-1 hover:bg-white/10 rounded-full"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -826,6 +840,14 @@
             <button onclick="updateThemeSetting('accent', '#ff2a2a')" class="w-8 h-8 rounded-full" style="background:#ff2a2a" title="EVAレッド"></button>
           </div>
         </div>
+
+        <div class="border-t theme-border pt-4">
+          <label class="block font-bold mb-2">データ</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="backup-btn" onclick="downloadBackup()" class="py-2 border theme-border rounded-lg hover:bg-white/5">バックアップを保存</button>
+            <button onclick="closeDisplayModal(); openTrashModal()" class="py-2 border theme-border rounded-lg hover:bg-white/5">ゴミ箱を開く</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -849,6 +871,23 @@
         <button onclick="addCategory('modal-new-category-input')" class="px-4 py-2 rounded-xl theme-accent-bg text-white font-bold text-xs shrink-0">追加</button>
       </div>
       <div id="modal-category-manage-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- ゴミ箱モーダル -->
+  <!-- ========================================================================= -->
+  <div id="trash-modal" onclick="if(event.target === this) closeTrashModal()" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md theme-card border theme-border rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between border-b theme-border pb-3">
+        <div>
+          <h3 class="font-bold text-base">ゴミ箱</h3>
+          <p class="text-[11px] theme-sub">削除から30日たつと、自動で完全に消えます</p>
+        </div>
+        <button onclick="closeTrashModal()" class="p-1 hover:bg-white/10 rounded-full" aria-label="閉じる"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="trash-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+      <button id="trash-empty-btn" onclick="emptyTrash()" class="text-xs font-bold text-red-400 hover:underline">ゴミ箱を空にする</button>
     </div>
   </div>
 
@@ -927,7 +966,8 @@
     const DEFAULT_AVATAR = "./icons/favicon.svg";
 
     let currentUser = null;
-    let postsData = [];
+    let postsData = [];   // 表示中のポスト（ゴミ箱の中身は含まない）
+    let trashData = [];   // ゴミ箱（posts に deletedAt が付いたもの）
     let categories = ['すべて', '日記', 'メモ', 'アイデア'];
     let currentCategory = 'すべて';
     let currentFilter = 'all';
@@ -964,6 +1004,16 @@
     let editorBlocks = [{ id: crypto.randomUUID(), type: 'text', content: '' }];
     let activeBlockIndex = 0;
     let activeCursorPos = 0;
+
+    // 下書き（自動保存）の状態
+    let composeCtx = null;          // 'new' / 'reply:ID' / 'quote:ID' / 'edit:ID'。閉じている間は null
+    let composeSession = 0;
+    let composeBaseline = '';
+    let composeBaseUpdatedAt = 0;
+    let pendingDraft = null;
+    let draftChecked = false;       // 保存済みの下書きを読み終えたか
+    let draftTimer = null;
+    const draftMem = new Map();
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -1239,6 +1289,35 @@
     // =========================================================================
     // ★ 専用モジュール②：LaTeX（数式・化学式 \ce{}）＋ Markdown 安全統合パーサー
     // =========================================================================
+    // $…$ が数式かどうか。「$100 から $200」のような金額は数式にしない
+    function isInlineMath(tex, next) {
+      const t = tex.trim();
+      if (!t) return false;
+      if (/[\\^_{}]/.test(t)) return true;
+      if (/\d/.test(next)) return false;
+      const startsWithNumber = /^\d/.test(t);
+      if (tex !== t) return !startsWithNumber && (/^[A-Za-z]$/.test(t) || /[=+]/.test(t));
+      return !(startsWithNumber && /[,\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]$/.test(t));
+    }
+    function replaceInlineMath(text, save) {
+      let out = '', i = 0;
+      while (i < text.length) {
+        const a = text.indexOf('$', i);
+        if (a === -1) break;
+        const b = text.indexOf('$', a + 1);
+        if (b === -1) break;
+        const tex = text.slice(a + 1, b);
+        if (!tex.includes('\n') && isInlineMath(tex, text[b + 1] || '')) {
+          out += text.slice(i, a) + save(tex, false);
+          i = b + 1;
+        } else {
+          out += text.slice(i, a + 1);
+          i = a + 1;
+        }
+      }
+      return out + text.slice(i);
+    }
+
     function renderMathAndMarkdown(rawContent) {
       if (!rawContent) return '';
 
@@ -1246,7 +1325,7 @@
       const mathPlaceholders = [];
       const saveMath = (tex, displayMode) => {
         const id = `@@MATH_TOKEN_${mathPlaceholders.length}@@`;
-        let rendered = tex;
+        let rendered = escapeHtml(tex);
         if (window.katex) {
           try {
             rendered = window.katex.renderToString(tex.trim(), {
@@ -1269,7 +1348,7 @@
       // 3) \( ... \) （インライン数式）
       text = text.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => saveMath(tex, false));
       // 4) $ ... $ （インライン数式・化学式）
-      text = text.replace(/\$([^\$\n]+?)\$/g, (_, tex) => saveMath(tex, false));
+      text = replaceInlineMath(text, saveMath);
       // 5) 裸の \ce{...} （$で囲まずに直接 \ce{H2O} と書いた場合も自動で化学式変換）
       text = text.replace(/(\\ce\{[^}]+\})/g, (_, tex) => saveMath(tex, false));
 
@@ -1378,6 +1457,7 @@
         mediaMemCache.clear();
         clearBootCache();
         postsData = [];
+        trashData = [];
         document.getElementById('login-screen').classList.remove('hidden');
         document.getElementById('app-screen').classList.add('hidden');
         return;
@@ -1401,7 +1481,11 @@
 
       onValue(ref(db, `users/${user.uid}/posts`), (snap) => {
         const val = snap.val() || {};
-        postsData = Object.entries(val).map(([id, item]) => ({ id, ...item }));
+        const all = Object.entries(val).map(([id, item]) => ({ id, ...item }));
+        postsData = all.filter(p => !p.deletedAt);
+        trashData = all.filter(p => p.deletedAt);
+        purgeExpiredTrash();
+        renderTrash();
         updateNavigationUI();
         renderFeed();
         scheduleBootSave();
@@ -1675,18 +1759,12 @@
       const extra = targets.size - selected.length;
       const msg = `選択した${selected.length}件のポストを削除します。`
         + (extra > 0 ? `\nぶら下がっている返信${extra}件も一緒に削除されます。` : '')
-        + '\nこの操作は元に戻せません。';
+        + '\n30日間はゴミ箱から元に戻せます。';
       if (!(await evaConfirm(msg, `${targets.size}件を削除`))) return;
 
-      const updates = {};
-      targets.forEach(p => {
-        updates[`users/${currentUser.uid}/posts/${p.id}`] = null;
-        collectMediaIds(p).forEach(mid => { updates[`users/${currentUser.uid}/media/${mid}`] = null; });
-        expandedPostIds.delete(p.id);
-      });
       try {
-        await update(ref(db), updates);
-        showToast(`${targets.size}件のポストを削除しました`);
+        await moveToTrash([...targets.values()]);
+        showToast(`${targets.size}件をゴミ箱に移しました`);
         toggleSelectMode(false);
       } catch (e) {
         console.error(e);
@@ -1762,6 +1840,24 @@
       dragSrcCatIdx = null;
     };
 
+    // 投稿画面のタブを選ぶ。削除済みのタブでも、勝手に別のタブへ変えずにそのまま残す
+    function setPostCategory(cat) {
+      const sel = document.getElementById('post-category');
+      if (!Array.from(sel.options).some(o => o.value === cat)) {
+        const o = document.createElement('option');
+        o.value = cat;
+        o.textContent = `${cat}（削除済みのタブ）`;
+        o.dataset.gone = '1';
+        sel.appendChild(o);
+      }
+      sel.value = cat;
+    }
+    function dropGoneCategories() {
+      document.querySelectorAll('#post-category option[data-gone]').forEach(o => o.remove());
+      const sel = document.getElementById('post-category');
+      if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+    }
+
     function renderCategories() {
       const tabBar = document.getElementById('category-tabs');
       const selectEl = document.getElementById('post-category');
@@ -1781,7 +1877,7 @@
       selectEl.innerHTML = userCats.map(cat =>
         `<option value="${escapeAttr(cat)}">${escapeHtml(cat)}</option>`
       ).join('');
-      if (prevSelected && userCats.includes(prevSelected)) selectEl.value = prevSelected;
+      if (prevSelected && (composeCtx || userCats.includes(prevSelected))) setPostCategory(prevSelected);
 
       const listHtml = buildCategoryManageItemsHtml();
       if (modalManageList) modalManageList.innerHTML = listHtml;
@@ -1822,7 +1918,7 @@
       if (currentUser) {
         await set(ref(db, `users/${currentUser.uid}/categories`), categories);
         const updates = {};
-        postsData.forEach(p => {
+        [...postsData, ...trashData].forEach(p => {
           if (p.category === oldName) {
             updates[`users/${currentUser.uid}/posts/${p.id}/category`] = trimmed;
           }
@@ -1938,6 +2034,8 @@
     };
 
     window.openPostModal = function(parentId = null, quoteId = null) {
+      composeCtx = null;
+      dropGoneCategories();
       editingPostId = null;
       replyParentId = parentId;
       quotedPostId = quoteId;
@@ -1945,6 +2043,7 @@
       document.getElementById('post-title').value = '';
       editorBlocks = [{ id: crypto.randomUUID(), type: 'text', content: '' }];
       activeBlockIndex = 0;
+      activeCursorPos = 0;
 
       const replyInfo = document.getElementById('reply-parent-info');
       if (parentId) {
@@ -1953,22 +2052,23 @@
         replyInfo.textContent = `返信先: ${preview || '親ポスト'}`;
         replyInfo.classList.remove('hidden');
         document.getElementById('modal-mode-label').textContent = 'スレッドに返信';
-        if (parent?.category) document.getElementById('post-category').value = parent.category;
+        if (parent?.category) setPostCategory(parent.category);
       } else if (quoteId) {
         replyInfo.classList.add('hidden');
         document.getElementById('modal-mode-label').textContent = '引用リツイート';
         const qPost = postsData.find(p => p.id === quoteId);
-        if (qPost?.category) document.getElementById('post-category').value = qPost.category;
+        if (qPost?.category) setPostCategory(qPost.category);
       } else {
         replyInfo.classList.add('hidden');
         document.getElementById('modal-mode-label').textContent = '新規ポスト';
-        if (currentCategory !== 'すべて') document.getElementById('post-category').value = currentCategory;
+        if (currentCategory !== 'すべて') setPostCategory(currentCategory);
       }
 
       document.getElementById('submit-btn').textContent = 'ポストする';
       document.getElementById('post-modal').classList.remove('hidden');
       renderEditor();
       renderQuotePreviewInModal();
+      beginDraftSession(parentId ? `reply:${parentId}` : quoteId ? `quote:${quoteId}` : 'new');
     };
 
     window.openQuoteModal = function(postId) {
@@ -2017,7 +2117,137 @@
     renderQuotePreviewInModal = function() { _renderQuotePreviewInModal(); updateCharCount(); };
     document.getElementById('post-title').addEventListener('input', () => updateCharCount());
 
-    window.closePostModal = () => document.getElementById('post-modal').classList.add('hidden');
+    window.closePostModal = function() {
+      if (composeCtx) {
+        const kept = isComposeChanged();
+        const done = saveDraftNow();
+        if (kept) done.then(ok => showToast(ok ? '下書きに保存しました' : '下書きを端末に保存できません。アプリを閉じると消えます'));
+      }
+      hidePostModal();
+    };
+    function hidePostModal() {
+      clearTimeout(draftTimer);
+      composeCtx = null;
+      pendingDraft = null;
+      document.getElementById('post-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // ★ 下書き：書いている途中の内容を端末（IndexedDB）に自動保存する
+    //    新規・返信先ごと・引用元ごと・編集中のポストごとに1つずつ持つ
+    // =========================================================================
+    function draftKey(ctx) { return `draft/${currentUser?.uid || bootUid || 'anon'}/${ctx}`; }
+
+    function writeDraft(ctx, state) {
+      const key = draftKey(ctx);
+      if (state) draftMem.set(key, state); else draftMem.delete(key);
+      return openMediaDb().then(d => new Promise(resolve => {
+        if (!d) return resolve(false);
+        try {
+          const tx = d.transaction('m', 'readwrite');
+          if (state) tx.objectStore('m').put(state, key); else tx.objectStore('m').delete(key);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = tx.onabort = () => resolve(false);
+        } catch (e) { resolve(false); }
+      }));
+    }
+    async function readDraft(ctx) {
+      const key = draftKey(ctx);
+      return draftMem.get(key) || await idbGet(key);
+    }
+
+    function composeSignature() {
+      const blocks = editorBlocks
+        .filter(b => b.type !== 'text' || (b.content || '').trim())
+        .map(({ id, ...rest }) => rest);
+      return JSON.stringify([
+        document.getElementById('post-title').value.trim(), blocks, quotedPostId, quotedExternalUrl,
+        editingPostId ? document.getElementById('post-category').value : ''
+      ]);
+    }
+    function isComposeChanged() { return composeSignature() !== composeBaseline; }
+
+    function beginDraftSession(ctx, baseUpdatedAt = 0) {
+      composeCtx = ctx;
+      composeBaseUpdatedAt = baseUpdatedAt;
+      composeBaseline = composeSignature();
+      pendingDraft = null;
+      draftChecked = false;
+      const session = ++composeSession;
+      document.getElementById('draft-bar').classList.add('hidden');
+      readDraft(ctx).then(d => {
+        if (session !== composeSession || composeCtx !== ctx) return;
+        draftChecked = true;
+        if (!d || isComposeChanged()) return;
+        pendingDraft = d;
+        // 編集の下書きの後に、別の端末などでポストが更新されていたら自動では上書きしない
+        if ((d.baseUpdatedAt || 0) !== baseUpdatedAt) {
+          showDraftBar('前の書きかけがあります。このポストはその後更新されています', true);
+        } else {
+          restorePendingDraft();
+        }
+      });
+    }
+    function showDraftBar(msg, canRestore) {
+      document.getElementById('draft-bar-msg').textContent = msg;
+      document.getElementById('draft-restore-btn').classList.toggle('hidden', !canRestore);
+      document.getElementById('draft-bar').classList.remove('hidden');
+    }
+    window.restorePendingDraft = function() {
+      const d = pendingDraft;
+      if (!d) return;
+      pendingDraft = null;
+      document.getElementById('post-title').value = d.title || '';
+      if (d.category && categories.includes(d.category)) setPostCategory(d.category);
+      editorBlocks = JSON.parse(JSON.stringify(d.blocks || []));
+      if (editorBlocks.length === 0) editorBlocks.push({ id: crypto.randomUUID(), type: 'text', content: '' });
+      quotedPostId = d.quotedPostId || null;
+      quotedExternalUrl = d.quotedExternalUrl || null;
+      focusEditorEnd();
+      renderEditor();
+      renderQuotePreviewInModal();
+      showDraftBar('書きかけを復元しました', false);
+    };
+    window.discardDraft = async function() {
+      const ctx = composeCtx;
+      if (!ctx) return;
+      if (!(await evaConfirm('書きかけの内容を破棄しますか？', '破棄する')) || composeCtx !== ctx) return;
+      clearTimeout(draftTimer);
+      composeCtx = null;
+      await writeDraft(ctx, null);
+      if (ctx === 'new') openPostModal();
+      else {
+        const [kind, id] = ctx.split(':');
+        if (kind === 'reply') openPostModal(id);
+        else if (kind === 'quote') openPostModal(null, id);
+        else startEdit(id);
+      }
+    };
+    function saveDraftNow() {
+      clearTimeout(draftTimer);
+      if (!composeCtx) return Promise.resolve(true);
+      if (!isComposeChanged()) {
+        // 復元待ちの書きかけがあるうちは消さない
+        return (pendingDraft || !draftChecked) ? Promise.resolve(true) : writeDraft(composeCtx, null);
+      }
+      pendingDraft = null;
+      return writeDraft(composeCtx, {
+        title: document.getElementById('post-title').value,
+        category: document.getElementById('post-category').value,
+        blocks: JSON.parse(JSON.stringify(editorBlocks)),
+        quotedPostId, quotedExternalUrl,
+        baseUpdatedAt: composeBaseUpdatedAt,
+        savedAt: Date.now()
+      });
+    }
+    function scheduleDraftSave() {
+      if (!composeCtx) return;
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(saveDraftNow, 400);
+    }
+    document.getElementById('post-category').addEventListener('change', scheduleDraftSave);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraftNow(); });
+    window.addEventListener('pagehide', () => saveDraftNow());
 
     window.openProfileModal = function() {
       document.getElementById('edit-profile-name').value = profileData.name || '';
@@ -2308,6 +2538,7 @@
 
       editorBlocks.push({ id: crypto.randomUUID(), type: 'text', content: '' });
       activeBlockIndex = editorBlocks.length - 1;
+      activeCursorPos = 0;
       renderEditor();
       hydrateTweetCards();
     };
@@ -2350,7 +2581,7 @@
           ta.addEventListener('input', (e) => {
             editorBlocks[idx].content = e.target.value;
             activeBlockIndex = idx;
-            activeCursorPos = e.target.selectionStart || e.target.value.length;
+            activeCursorPos = e.target.selectionStart ?? e.target.value.length;
             updateCharCount();
           });
           ta.addEventListener('click', (e) => {
@@ -2402,6 +2633,16 @@
         || !!document.getElementById('post-title').value.trim()
         || !!quotedPostId || !!quotedExternalUrl;
       document.getElementById('submit-btn').classList.toggle('is-empty', !hasContent);
+      scheduleDraftSave();
+    }
+
+    // カーソル位置を最後の文章の末尾に合わせる
+    function focusEditorEnd() {
+      activeBlockIndex = editorBlocks.length - 1;
+      for (let i = editorBlocks.length - 1; i >= 0; i--) {
+        if (editorBlocks[i].type === 'text') { activeBlockIndex = i; break; }
+      }
+      activeCursorPos = (editorBlocks[activeBlockIndex]?.content || '').length;
     }
 
     function insertBlockAtCursor(mediaBlock) {
@@ -2415,11 +2656,13 @@
         newBlocks.push(mediaBlock);
         newBlocks.push({ id: crypto.randomUUID(), type: 'text', content: after });
         editorBlocks.splice(activeBlockIndex, 1, ...newBlocks);
-        activeBlockIndex = Math.min(activeBlockIndex + 2, editorBlocks.length - 1);
+        activeBlockIndex += newBlocks.length - 1;
       } else {
         editorBlocks.push(mediaBlock);
         editorBlocks.push({ id: crypto.randomUUID(), type: 'text', content: '' });
+        activeBlockIndex = editorBlocks.length - 1;
       }
+      activeCursorPos = 0; // 続けて入れる写真は、今入れた写真のすぐ後ろに並べる
       renderEditor();
     }
 
@@ -2489,6 +2732,7 @@
     window.addTextBlock = function() {
       editorBlocks.push({ id: crypto.randomUUID(), type: 'text', content: '' });
       activeBlockIndex = editorBlocks.length - 1;
+      activeCursorPos = 0;
       renderEditor();
     };
 
@@ -2496,17 +2740,22 @@
       const target = idx + dir;
       if (target < 0 || target >= editorBlocks.length) return;
       [editorBlocks[idx], editorBlocks[target]] = [editorBlocks[target], editorBlocks[idx]];
+      if (activeBlockIndex === idx) activeBlockIndex = target;
+      else if (activeBlockIndex === target) activeBlockIndex = idx;
       renderEditor();
     };
 
     window.removeBlock = function(idx) {
       editorBlocks.splice(idx, 1);
       if (editorBlocks.length === 0) editorBlocks.push({ id: crypto.randomUUID(), type: 'text', content: '' });
+      if (idx < activeBlockIndex) activeBlockIndex--;
+      else if (idx === activeBlockIndex) focusEditorEnd();
       renderEditor();
     };
 
     window.updateBlockCaption = function(idx, val) {
       if (editorBlocks[idx]) editorBlocks[idx].caption = val;
+      scheduleDraftSave();
     };
 
     // =========================================================================
@@ -2842,6 +3091,8 @@
         .map(b => ({ ...b }));
       if (!title && cleanedBlocks.length === 0 && !quotedPostId && !quotedExternalUrl) return;
 
+      // 保存中に別の投稿画面を開いても取り違えないよう、開始時の内容を控える
+      const saving = { ctx: composeCtx, session: composeSession, editId: editingPostId, parentId: replyParentId, quoteId: quotedPostId, quoteUrl: quotedExternalUrl };
       isSavingPost = true;
       const submitBtn = document.getElementById('submit-btn');
       const submitLabel = submitBtn.textContent;
@@ -2886,8 +3137,8 @@
       }
 
       let quotedExternalSnapshot = null;
-      if (quotedExternalUrl) {
-        const qTid = extractTweetId(quotedExternalUrl);
+      if (saving.quoteUrl) {
+        const qTid = extractTweetId(saving.quoteUrl);
         if (qTid) {
           quotedExternalSnapshot = await fetchTweetData(qTid);
         }
@@ -2897,16 +3148,16 @@
         title,
         category,
         blocks: cleanedBlocks,
-        quotedPostId: quotedPostId || null,
-        quotedExternalUrl: quotedExternalUrl || null,
+        quotedPostId: saving.quoteId || null,
+        quotedExternalUrl: saving.quoteUrl || null,
         quotedExternalSnapshot: quotedExternalSnapshot || null,
         tweetSnapshots: Object.keys(embeddedSnapshots).length > 0 ? embeddedSnapshots : null,
         updatedAt: Date.now()
       };
 
-      if (editingPostId) {
-        const oldPost = postsData.find(p => p.id === editingPostId);
-        await update(ref(db, `users/${currentUser.uid}/posts/${editingPostId}`), payload);
+      if (saving.editId) {
+        const oldPost = postsData.find(p => p.id === saving.editId);
+        await update(ref(db, `users/${currentUser.uid}/posts/${saving.editId}`), payload);
         // 編集で外した画像は media からも削除
         const keep = new Set(collectMediaIds({ blocks: cleanedBlocks }));
         const dropped = collectMediaIds(oldPost).filter(id => !keep.has(id));
@@ -2919,13 +3170,15 @@
         const newRef = push(ref(db, `users/${currentUser.uid}/posts`));
         await set(newRef, {
           ...payload,
-          parentId: replyParentId || null,
+          parentId: saving.parentId || null,
           createdAt: Date.now(),
           pinned: false,
           bookmarked: false
         });
       }
-      closePostModal();
+      if (composeSession === saving.session) clearTimeout(draftTimer);
+      if (saving.ctx) await writeDraft(saving.ctx, null);
+      if (composeSession === saving.session) hidePostModal();
       } catch (e) {
         console.error('save error', e);
         alert('保存に失敗しました: ' + (e.message || e));
@@ -3163,10 +3416,16 @@
     window.addEventListener('resize', closePostMenu);
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePostMenu(); });
 
+    // 今年のポストは月日だけ、それ以外は年も表示する
+    function postDateLabel(ts) {
+      const d = new Date(ts || Date.now());
+      const opt = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+      if (d.getFullYear() !== new Date().getFullYear()) opt.year = 'numeric';
+      return d.toLocaleString('ja-JP', opt);
+    }
+
     function buildPostItemHtml(post, isChild = false, hasNextSibling = false, replyCount = 0, quoteCount = 0) {
-      const dateStr = new Date(post.createdAt || Date.now()).toLocaleString('ja-JP', {
-        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-      });
+      const dateStr = postDateLabel(post.createdAt);
 
       if (post.tweetSnapshots) {
         Object.entries(post.tweetSnapshots).forEach(([tid, snap]) => {
@@ -3441,41 +3700,166 @@
       const isRoot = threadRootId(post) === post.id;
       const replies = isRoot ? postsData.filter(p => p.parentId === id) : [];
       const msg = replies.length > 0
-        ? `このポストと、ぶら下がっている返信${replies.length}件をまとめて削除しますか？`
-        : 'このポストを削除しますか？';
+        ? `このポストと、ぶら下がっている返信${replies.length}件をまとめて削除しますか？\n30日間はゴミ箱から元に戻せます。`
+        : 'このポストを削除しますか？\n30日間はゴミ箱から元に戻せます。';
       if (!(await evaConfirm(msg, '削除する'))) return;
 
-      const updates = {};
-      [post, ...replies].forEach(p => {
-        updates[`users/${currentUser.uid}/posts/${p.id}`] = null;
-        collectMediaIds(p).forEach(mid => { updates[`users/${currentUser.uid}/media/${mid}`] = null; });
-        selectedPostIds.delete(p.id);
-        expandedPostIds.delete(p.id);
-      });
       try {
-        await update(ref(db), updates);
+        await moveToTrash([post, ...replies]);
+        showToast('ゴミ箱に移しました');
       } catch (e) {
         console.error(e);
         alert('削除に失敗しました: ' + (e.message || e));
       }
     };
 
+    // =========================================================================
+    // ★ ゴミ箱：deletedAt を付けて一覧から外すだけ。画像は完全に消すときまで残す
+    // =========================================================================
+    const TRASH_DAYS = 30;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    async function moveToTrash(posts) {
+      const now = Date.now();
+      const updates = {};
+      posts.forEach(p => {
+        updates[`users/${currentUser.uid}/posts/${p.id}/deletedAt`] = now;
+        selectedPostIds.delete(p.id);
+        expandedPostIds.delete(p.id);
+      });
+      await update(ref(db), updates);
+    }
+    async function deleteForever(posts) {
+      const updates = {};
+      posts.forEach(p => {
+        updates[`users/${currentUser.uid}/posts/${p.id}`] = null;
+        collectMediaIds(p).forEach(mid => { updates[`users/${currentUser.uid}/media/${mid}`] = null; });
+      });
+      await update(ref(db), updates);
+    }
+    let trashPurged = false;
+    function purgeExpiredTrash() {
+      if (trashPurged || !currentUser) return;
+      trashPurged = true;
+      const expired = trashData.filter(p => p.deletedAt < Date.now() - TRASH_DAYS * DAY_MS);
+      if (expired.length > 0) deleteForever(expired).catch(e => console.error('trash purge error', e));
+    }
+    // 一緒に削除したスレッドは1件にまとめる
+    function trashGroup(post) {
+      return [post, ...trashData.filter(r => r.parentId === post.id && r.deletedAt === post.deletedAt)];
+    }
+    function trashHeads() {
+      return trashData
+        .filter(p => !trashData.some(q => q.id === p.parentId && q.deletedAt === p.deletedAt))
+        .sort((a, b) => b.deletedAt - a.deletedAt);
+    }
+    function renderTrash() {
+      if (document.getElementById('trash-modal').classList.contains('hidden')) return;
+      const heads = trashHeads();
+      document.getElementById('trash-empty-btn').classList.toggle('hidden', heads.length === 0);
+      document.getElementById('trash-list').innerHTML = heads.length === 0
+        ? '<p class="theme-sub py-6 text-center">ゴミ箱は空です</p>'
+        : heads.map(p => {
+          const blocks = p.blocks || [];
+          const text = p.title || blocks.filter(b => b.type === 'text').map(b => b.content || '').join(' ').trim().slice(0, 80)
+            || (blocks.some(b => b.type === 'image') ? '（写真）' : '（本文なし）');
+          const replies = trashGroup(p).length - 1;
+          const left = Math.max(0, Math.ceil((p.deletedAt + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS));
+          return `<div class="border theme-border rounded-xl p-3">
+            <div class="font-bold line-clamp-2 break-words">${escapeHtml(text)}</div>
+            <div class="theme-sub mt-1">${postDateLabel(p.createdAt)}${replies > 0 ? `・返信${replies}件` : ''}・あと${left}日</div>
+            <div class="flex gap-4 mt-2 font-bold">
+              <button onclick="restoreFromTrash(${jsArg(p.id)})" class="theme-accent-text hover:underline">元に戻す</button>
+              <button onclick="deleteTrashItem(${jsArg(p.id)})" class="text-red-400 hover:underline">完全に削除</button>
+            </div>
+          </div>`;
+        }).join('');
+    }
+    window.openTrashModal = function() {
+      document.getElementById('trash-modal').classList.remove('hidden');
+      renderTrash();
+    };
+    window.closeTrashModal = () => document.getElementById('trash-modal').classList.add('hidden');
+
+    window.restoreFromTrash = async function(id) {
+      const post = trashData.find(p => p.id === id);
+      if (!post || !currentUser) return;
+      const updates = {};
+      trashGroup(post).forEach(p => { updates[`users/${currentUser.uid}/posts/${p.id}/deletedAt`] = null; });
+      try {
+        await update(ref(db), updates);
+        showToast('元に戻しました');
+      } catch (e) { console.error(e); alert('元に戻せませんでした: ' + (e.message || e)); }
+    };
+    window.deleteTrashItem = async function(id) {
+      const post = trashData.find(p => p.id === id);
+      if (!post || !currentUser) return;
+      if (!(await evaConfirm('完全に削除します。この操作は元に戻せません。', '完全に削除'))) return;
+      try { await deleteForever(trashGroup(post)); }
+      catch (e) { console.error(e); alert('削除に失敗しました: ' + (e.message || e)); }
+    };
+    window.emptyTrash = async function() {
+      if (!currentUser || trashData.length === 0) return;
+      const targets = [...trashData];
+      if (!(await evaConfirm(`ゴミ箱の${targets.length}件を完全に削除します。この操作は元に戻せません。`, '空にする'))) return;
+      try { await deleteForever(targets); }
+      catch (e) { console.error(e); alert('削除に失敗しました: ' + (e.message || e)); }
+    };
+
+    // =========================================================================
+    // ★ バックアップ：全データ（画像・ゴミ箱も含む）を1つのファイルに書き出す
+    // =========================================================================
+    window.downloadBackup = async function() {
+      if (!currentUser) { showToast('接続中です。数秒後にもう一度押してください'); return; }
+      const btn = document.getElementById('backup-btn');
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '準備中...';
+      try {
+        const names = ['posts', 'media', 'profile', 'categories', 'settings', 'tweetSnapshots'];
+        const snaps = await Promise.all(names.map(n => get(ref(db, `users/${currentUser.uid}/${n}`))));
+        const data = {};
+        names.forEach((n, i) => { data[n] = snaps[i].val(); });
+        const d = new Date();
+        const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const blob = new Blob([JSON.stringify({ app: 'x-note', version: 1, exportedAt: d.toISOString(), data })], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `x-note-backup-${ymd}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        showToast(`${Object.keys(data.posts || {}).length}件のポストを書き出しました`);
+      } catch (e) {
+        console.error('backup error', e);
+        alert('バックアップを作れませんでした。通信状態を確認してください: ' + (e.message || e));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    };
+
     window.startEdit = function(id) {
       const post = postsData.find(p => p.id === id);
       if (!post) return;
+      composeCtx = null;
       editingPostId = id;
       replyParentId = post.parentId || null;
       quotedPostId = post.quotedPostId || null;
       quotedExternalUrl = post.quotedExternalUrl || null;
       document.getElementById('post-title').value = post.title || '';
-      if (post.category) document.getElementById('post-category').value = post.category;
+      dropGoneCategories();
+      if (post.category) setPostCategory(post.category);
       editorBlocks = JSON.parse(JSON.stringify(post.blocks || [{ id: crypto.randomUUID(), type: 'text', content: '' }]));
+      focusEditorEnd();
       document.getElementById('modal-mode-label').textContent = 'ポストを編集';
       document.getElementById('submit-btn').textContent = '更新する';
       document.getElementById('reply-parent-info').classList.add('hidden');
       document.getElementById('post-modal').classList.remove('hidden');
       renderEditor();
       renderQuotePreviewInModal();
+      beginDraftSession(`edit:${id}`, post.updatedAt || 0);
     };
 
     window.openLightbox = function(url) {
