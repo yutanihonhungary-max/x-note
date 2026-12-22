@@ -392,6 +392,12 @@
     .compose-text-ctls button:hover { background: rgba(128,128,128,0.16); color: var(--text-main); }
     .compose-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; margin: 0 16px; border-top: 1px solid var(--border-color); padding-left: 0; padding-right: 0; }
     @media (max-width: 640px) { .compose-foot { position: sticky; bottom: 0; background: var(--bg-card); padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
+    @media (max-width: 767px) { #profile-section:not(.is-open) .profile-full { display: none; } }
+    .profile-chevron { transition: transform .15s; }
+    #profile-section.is-open .profile-chevron { transform: rotate(180deg); }
+    #lightbox { touch-action: none; overflow: hidden; }
+    #lightbox-img { transform-origin: 0 0; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+    #lightbox-close { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 1; width: 40px; height: 40px; border-radius: 9999px; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center; justify-content: center; }
     .compose-draft { display: flex; align-items: center; gap: 12px; padding: 7px 16px; font-size: 12px; color: var(--text-sub); border-bottom: 1px solid var(--border-color); }
     .compose-draft span { flex: 1; min-width: 0; }
     .compose-draft button { flex-shrink: 0; font-weight: 700; color: var(--text-main); padding: 4px 0; }
@@ -487,7 +493,7 @@
         <div class="px-3 pt-1 pb-4 flex items-center gap-2.5">
           <img src="./icons/favicon.svg" alt="" class="w-8 h-8">
           <span class="text-xl font-extrabold tracking-tight eva-title">X-Note</span>
-          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.7</span>
+          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.8</span>
         </div>
         <div class="eva-only eva-sys">PERSONAL ARCHIVE SYSTEM<br>STATUS: <b>ONLINE</b></div>
         <button id="nav-btn-all" onclick="setFilter('all')" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 transition text-[15px]">
@@ -586,10 +592,19 @@
 
       <!-- X風プロフィールヘッダー -->
       <section id="profile-section" class="border-b theme-border">
-        <div class="h-32 sm:h-40 w-full profile-banner-bg relative overflow-hidden">
+        <!-- スマホ：普段は1行にたたみ、押すと全体を表示 -->
+        <button id="profile-compact" onclick="toggleProfileOpen()" aria-expanded="false" class="md:hidden w-full flex items-center gap-3 px-4 py-2.5 text-left">
+          <img id="profile-compact-avatar" src="" alt="" class="w-9 h-9 rounded-full object-cover border theme-border shrink-0">
+          <span class="min-w-0 flex-1">
+            <span id="profile-compact-name" class="block font-bold text-sm truncate"></span>
+            <span id="profile-compact-handle" class="block text-xs theme-sub truncate"></span>
+          </span>
+          <svg class="profile-chevron w-4 h-4 theme-sub shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="profile-full h-32 sm:h-40 w-full profile-banner-bg relative overflow-hidden">
           <img id="profile-banner" src="" class="w-full h-full object-cover hidden">
         </div>
-        <div class="px-4 pb-4 relative">
+        <div class="profile-full px-4 pb-4 relative">
           <div class="flex justify-between items-end -mt-12 sm:-mt-14 mb-3">
             <img id="profile-avatar" src="" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full profile-avatar-ring object-cover">
             <div class="flex gap-2">
@@ -609,6 +624,7 @@
 
       <!-- 投稿一覧フィード -->
       <div id="feed-list" class="divide-y theme-border min-h-[50vh]"></div>
+      <div id="feed-more" class="hidden py-6 text-center text-xs theme-sub">読み込み中...</div>
     </main>
 
     <!-- 境界線ドラッグリサイザー -->
@@ -845,7 +861,9 @@
           <label class="block font-bold mb-2">データ</label>
           <div class="grid grid-cols-2 gap-2">
             <button id="backup-btn" onclick="downloadBackup()" class="py-2 border theme-border rounded-lg hover:bg-white/5">バックアップを保存</button>
+            <button id="restore-btn" onclick="document.getElementById('restore-file').click()" class="py-2 border theme-border rounded-lg hover:bg-white/5">バックアップから戻す</button>
             <button onclick="closeDisplayModal(); openTrashModal()" class="py-2 border theme-border rounded-lg hover:bg-white/5">ゴミ箱を開く</button>
+            <button onclick="logoutFromSettings()" class="md:hidden py-2 border theme-border rounded-lg text-red-400 hover:bg-red-500/10">ログアウト</button>
           </div>
         </div>
       </div>
@@ -930,9 +948,12 @@
     </div>
   </div>
 
-  <!-- 画像拡大モーダル -->
-  <div id="lightbox" onclick="this.classList.add('hidden')" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 cursor-zoom-out">
-    <img id="lightbox-img" src="" class="max-w-full max-h-full rounded-lg object-contain">
+  <input id="restore-file" type="file" accept=".json,application/json" class="hidden">
+
+  <!-- 画像拡大モーダル（ピンチ・ダブルタップ・ホイールで拡大） -->
+  <div id="lightbox" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+    <button id="lightbox-close" onclick="closeLightbox()" aria-label="閉じる"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <img id="lightbox-img" src="" alt="" draggable="false" class="max-w-full max-h-full rounded-lg object-contain">
   </div>
 
   <!-- Firebase Realtime Database & Auth -->
@@ -1518,6 +1539,10 @@
       });
     });
 
+    window.toggleProfileOpen = function() {
+      const open = document.getElementById('profile-section').classList.toggle('is-open');
+      document.getElementById('profile-compact').setAttribute('aria-expanded', String(open));
+    };
     function applyProfileUI() {
       document.getElementById('profile-name').textContent = profileData.name;
       document.getElementById('sidebar-name').textContent = profileData.name;
@@ -1525,6 +1550,9 @@
       document.getElementById('profile-bio').textContent = profileData.bio;
       document.getElementById('profile-avatar').src = profileData.avatar || DEFAULT_AVATAR;
       document.getElementById('sidebar-avatar').src = profileData.avatar || DEFAULT_AVATAR;
+      document.getElementById('profile-compact-name').textContent = profileData.name;
+      document.getElementById('profile-compact-handle').textContent = profileData.handle;
+      document.getElementById('profile-compact-avatar').src = profileData.avatar || DEFAULT_AVATAR;
       const bannerEl = document.getElementById('profile-banner');
       if (profileData.banner) {
         bannerEl.src = profileData.banner;
@@ -1654,8 +1682,7 @@
     };
 
     window.selectAllVisiblePosts = function() {
-      const visibleEls = document.querySelectorAll('[data-selectable-post-id]');
-      const allIds = Array.from(visibleEls).map(el => el.getAttribute('data-selectable-post-id'));
+      const allIds = feedPostIds; // まだ画面に描画していないポストも含める
       const allSelected = allIds.length > 0 && allIds.every(id => selectedPostIds.has(id));
       if (allSelected) allIds.forEach(id => selectedPostIds.delete(id));
       else allIds.forEach(id => selectedPostIds.add(id));
@@ -2266,8 +2293,10 @@
     window.saveProfile = async function() {
       const avatarFile = document.getElementById('avatar-file').files[0];
       const bannerFile = document.getElementById('banner-file').files[0];
-      if (avatarFile) profileData.avatar = await compressImage(avatarFile, 400);
-      if (bannerFile) profileData.banner = await compressImage(bannerFile, 1200);
+      try {
+        if (avatarFile) profileData.avatar = await compressImage(avatarFile, 400);
+        if (bannerFile) profileData.banner = await compressImage(bannerFile, 1200);
+      } catch (e) { showToast('この画像は読み込めませんでした'); return; }
       profileData.name = document.getElementById('edit-profile-name').value.trim() || 'Personal Note';
       profileData.handle = document.getElementById('edit-profile-handle').value.trim() || '@my_note';
       profileData.bio = document.getElementById('edit-profile-bio').value.trim();
@@ -2469,11 +2498,22 @@
         renderCategories();
         renderFeed();
       }
+      if (!feedRootIds.includes(rootId)) {
+        document.getElementById('search-input').value = '';
+        renderFeed();
+      }
+      // まだ描画していない古いポストなら、そこまで描画してから移動する
+      const pos = feedRootIds.indexOf(rootId);
+      if (pos >= feedLimit) {
+        feedLimit = pos + 10;
+        renderFeed();
+      }
 
       setTimeout(() => {
         const el = document.getElementById(`post-item-${postId}`) || document.getElementById(`post-article-${rootId}`);
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const far = Math.abs(el.getBoundingClientRect().top) > 3000; // 遠いときは滑らせず一瞬で移動
+          el.scrollIntoView({ behavior: far ? 'auto' : 'smooth', block: 'center' });
           el.classList.remove('highlight-jump');
           void el.offsetWidth;
           el.classList.add('highlight-jump');
@@ -2666,33 +2706,46 @@
       renderEditor();
     }
 
-    async function compressImage(file, maxDim = 1200) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
-              else { w = Math.round(w * (maxDim / h)); h = maxDim; }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w; canvas.height = h;
-            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/webp', 0.82));
-          };
-          img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-      });
+    async function compressImage(file, maxDim = 2000) {
+      const src = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('image decode failed'));
+          el.src = src;
+        });
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const webp = canvas.toDataURL('image/webp', 0.82);
+        if (webp.startsWith('data:image/webp')) return webp;
+        // WebPで書き出せないブラウザ（iPhoneのSafariなど）では巨大なPNGになるため、JPEGにする
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.85);
+      } finally {
+        URL.revokeObjectURL(src);
+      }
+    }
+    async function insertPhoto(file) {
+      try {
+        insertBlockAtCursor({ id: crypto.randomUUID(), type: 'image', url: await compressImage(file), caption: '' });
+      } catch (e) {
+        console.error(e);
+        showToast('この画像は読み込めませんでした');
+      }
     }
 
     document.getElementById('photo-input').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       for (const file of files) {
-        const dataUrl = await compressImage(file);
-        insertBlockAtCursor({ id: crypto.randomUUID(), type: 'image', url: dataUrl, caption: '' });
+        await insertPhoto(file);
       }
       e.target.value = '';
     });
@@ -2708,8 +2761,7 @@
       for (const item of imageItems) {
         const file = item.getAsFile();
         if (file) {
-          const dataUrl = await compressImage(file);
-          insertBlockAtCursor({ id: crypto.randomUUID(), type: 'image', url: dataUrl, caption: '' });
+          await insertPhoto(file);
         }
       }
     });
@@ -3595,6 +3647,35 @@
     // 投稿ごとの描画結果を覚えておき、中身が変わった投稿だけ作り直す（再生中の動画が止まらない）
     const articleCache = new Map();
 
+    // 一覧は30件ずつ描画し、下に近づいたら追加する。絞り込みが変わったら最初の30件に戻す
+    const FEED_PAGE = 30;
+    let feedLimit = FEED_PAGE;
+    let feedKey = '';
+    let feedRootIds = [];          // 絞り込み後の全スレッド（未描画も含む）
+    let feedPostIds = [];          // 同じく、返信も含めた全ポスト
+
+    // 検索対象：タイトル・タブ名・本文・キャプション・リンク・ツイート本文
+    function tweetSearchText(t) {
+      if (!t) return '';
+      return [t.text, t.author?.name, t.author?.screen_name, tweetSearchText(t.quote)].filter(Boolean).join(' ');
+    }
+    function postSearchText(p) {
+      const parts = [p.title, p.category, p.quotedExternalUrl, tweetSearchText(p.quotedExternalSnapshot)];
+      const seen = new Set();
+      const addTweet = (url, snap) => {
+        const tid = extractTweetId(url);
+        if (!tid || seen.has(tid)) return;
+        seen.add(tid);
+        parts.push(tweetSearchText(snap || p.tweetSnapshots?.[tid] || tweetCache[tid]));
+      };
+      (p.blocks || []).forEach(b => {
+        parts.push(b.content, b.caption);
+        if (b.type === 'embed') { parts.push(b.url); addTweet(b.url, b.tweetSnapshot); }
+        else if (b.content) (b.content.match(/https?:\/\/[^\s<"]+/gi) || []).forEach(u => addTweet(u));
+      });
+      return parts.filter(Boolean).join(' ').toLowerCase();
+    }
+
     function renderFeed() {
       const list = document.getElementById('feed-list');
       const query = document.getElementById('search-input').value.trim().toLowerCase();
@@ -3625,14 +3706,21 @@
         if (currentFilter === 'bookmark' && !threadPosts.some(tp => tp.bookmarked)) return false;
         if (currentFilter === 'media' && !threadPosts.some(tp => (tp.blocks || []).some(b => b.type !== 'text'))) return false;
         if (query) {
-          const allText = threadPosts.map(tp => (tp.title || '') + ' ' + (tp.blocks || []).map(b => b.content || b.caption || '').join(' ')).join(' ').toLowerCase();
-          return allText.includes(query);
+          return threadPosts.some(tp => postSearchText(tp).includes(query));
         }
         return true;
       });
 
+      const key = JSON.stringify([currentFilter, currentCategory, query]);
+      if (key !== feedKey) { feedKey = key; feedLimit = FEED_PAGE; }
+      feedRootIds = filteredRoots.map(p => p.id);
+      feedPostIds = filteredRoots.flatMap(p => [p.id, ...(childrenMap[p.id] || []).map(r => r.id)]);
+      document.getElementById('feed-more').classList.toggle('hidden', filteredRoots.length <= feedLimit);
+
       if (filteredRoots.length === 0) {
-        const emptyMsg = currentFilter === 'bookmark'
+        const emptyMsg = query
+          ? `「${escapeHtml(query)}」に一致するポストはありません。`
+          : currentFilter === 'bookmark'
           ? 'まだブックマークされたポストがありません。各ポストのリボンアイコンから保存できます。'
           : currentFilter === 'media'
           ? '写真や動画付きのポストがありません。'
@@ -3644,7 +3732,7 @@
 
       const desiredEls = [];
       const freshEls = [];
-      filteredRoots.forEach(root => {
+      filteredRoots.slice(0, feedLimit).forEach(root => {
         const replies = childrenMap[root.id] || [];
         let html = buildPostItemHtml(root, false, replies.length > 0, replies.length, quoteCountMap[root.id] || 0);
         replies.forEach((rep, idx) => {
@@ -3685,6 +3773,17 @@
       freshEls.forEach(el => hydrateMediaImages(el));
       hydrateTweetCards();
     }
+
+    // 一覧の下端が近づいたら次の30件を足す
+    new IntersectionObserver((entries, ob) => {
+      if (!entries.some(e => e.isIntersecting) || feedRootIds.length <= feedLimit) return;
+      feedLimit += FEED_PAGE;
+      renderFeed();
+      // まだ画面内に残っている場合に備えて監視し直す
+      const more = document.getElementById('feed-more');
+      ob.unobserve(more);
+      ob.observe(more);
+    }, { rootMargin: '1200px 0px' }).observe(document.getElementById('feed-more'));
 
     window.filterByTag = function(tag) {
       document.getElementById('search-input').value = tag;
@@ -3840,6 +3939,72 @@
       }
     };
 
+    // バックアップから戻す：今ないポストだけを追加する。今あるポストや設定は変えない
+    document.getElementById('restore-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (file) await restoreBackup(file);
+    });
+    async function restoreBackup(file) {
+      if (!currentUser) { showToast('接続中です。数秒後にもう一度押してください'); return; }
+      const uid = currentUser.uid;
+      const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+      let data;
+      try {
+        const j = JSON.parse(await file.text());
+        if (j.app !== 'x-note' || !isObj(j.data) || !isObj(j.data.posts)) throw new Error('format');
+        data = j.data;
+      } catch (err) {
+        alert('X-Noteのバックアップファイルではないようです。');
+        return;
+      }
+      const okId = id => /^[A-Za-z0-9_-]+$/.test(id);
+      const btn = document.getElementById('restore-btn');
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '確認中...';
+      try {
+        // 画面の表示ではなく、サーバーの最新の内容と比べる
+        const current = (await get(ref(db, `users/${uid}/posts`))).val() || {};
+        const entries = Object.entries(data.posts).filter(([id, p]) => okId(id) && isObj(p));
+        const missing = entries.filter(([id]) => !current[id]);
+        if (missing.length === 0) { showToast('戻すポストはありません（すべて残っています）'); return; }
+        if (!confirm(`${missing.length}件のポストを戻します。\n今ある${entries.length - missing.length}件は、そのまま変更しません。`)) return;
+
+        const mediaIds = [...new Set(missing.flatMap(([, p]) => Array.isArray(p.blocks) ? collectMediaIds(p) : []))]
+          .filter(id => okId(id) && typeof data.media?.[id] === 'string' && data.media[id].startsWith('data:image/'));
+        for (let i = 0; i < mediaIds.length; i++) {
+          btn.textContent = `画像 ${i + 1}/${mediaIds.length}`;
+          await set(ref(db, `users/${uid}/media/${mediaIds[i]}`), data.media[mediaIds[i]]);
+        }
+        const now = Date.now();
+        const updates = {};
+        missing.forEach(([id, p]) => {
+          // ゴミ箱にあったものは、戻した日から30日間残す
+          updates[`users/${uid}/posts/${id}`] = p.deletedAt ? { ...p, deletedAt: now } : p;
+        });
+        const cats = Array.isArray(data.categories) ? data.categories.filter(c => typeof c === 'string' && c && !categories.includes(c)) : [];
+        const used = new Set(missing.map(([, p]) => p.category));
+        const addCats = cats.filter(c => used.has(c));
+        if (addCats.length > 0) updates[`users/${uid}/categories`] = [...categories, ...addCats];
+        btn.textContent = '保存中...';
+        await update(ref(db), updates);
+        showToast(`${missing.length}件のポストを戻しました`);
+      } catch (err) {
+        console.error('restore error', err);
+        alert('途中で失敗しました。もう一度実行すると続きから戻せます: ' + (err.message || err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    }
+
+    window.logoutFromSettings = function() {
+      if (!confirm('ログアウトしますか？')) return;
+      closeDisplayModal();
+      document.getElementById('logout-btn').click();
+    };
+
     window.startEdit = function(id) {
       const post = postsData.find(p => p.id === id);
       if (!post) return;
@@ -3864,10 +4029,101 @@
 
     window.openLightbox = function(url) {
       document.getElementById('lightbox-img').src = url;
+      resetZoom();
       document.getElementById('lightbox').classList.remove('hidden');
     };
+    window.closeLightbox = function() {
+      clearTimeout(zoom.tapTimer);
+      zoom.pointers.clear();
+      document.getElementById('lightbox').classList.add('hidden');
+    };
 
-    document.getElementById('search-input').addEventListener('input', renderFeed);
+    // =========================================================================
+    // ★ 画像の拡大：ピンチ／ダブルタップ／ホイールで拡大、ドラッグで移動、1回タップで閉じる
+    // =========================================================================
+    const zoom = { s: 1, x: 0, y: 0, pointers: new Map(), moved: false, multi: false, tapTimer: null, lastTap: 0 };
+    function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; zoom.lastTap = 0; applyZoom(); }
+    function applyZoom() {
+      const img = document.getElementById('lightbox-img');
+      // 画像が画面外へ行き過ぎないようにする
+      const box = document.getElementById('lightbox');
+      const w = img.offsetWidth * zoom.s, h = img.offsetHeight * zoom.s;
+      const fit = (pos, base, size, view) => size <= view ? (view - size) / 2 - base : Math.min(-base, Math.max(view - size - base, pos));
+      if (zoom.s > 1) {
+        zoom.x = fit(zoom.x, img.offsetLeft, w, box.clientWidth);
+        zoom.y = fit(zoom.y, img.offsetTop, h, box.clientHeight);
+      } else { zoom.x = 0; zoom.y = 0; }
+      img.style.transform = zoom.s === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
+    }
+    function zoomAt(cx, cy, nextScale) {
+      const img = document.getElementById('lightbox-img');
+      const s2 = Math.min(8, Math.max(1, nextScale));
+      const px = cx - img.offsetLeft, py = cy - img.offsetTop;
+      zoom.x = px - (px - zoom.x) * (s2 / zoom.s);
+      zoom.y = py - (py - zoom.y) * (s2 / zoom.s);
+      zoom.s = s2;
+      applyZoom();
+    }
+    (function initLightbox() {
+      const box = document.getElementById('lightbox');
+      const pts = () => [...zoom.pointers.values()];
+      box.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('#lightbox-close')) return;
+        if (zoom.pointers.size === 0) { zoom.moved = false; zoom.multi = false; }
+        zoom.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+        if (zoom.pointers.size > 1) zoom.multi = true;
+        try { box.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      box.addEventListener('pointermove', (e) => {
+        const p = zoom.pointers.get(e.pointerId);
+        if (!p) return;
+        const before = pts().map(q => ({ ...q }));
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        if (Math.hypot(p.x - p.sx, p.y - p.sy) > 8) zoom.moved = true;
+        const now = pts();
+        if (now.length === 2) {
+          const dist = a => Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1;
+          const mid = a => [(a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2];
+          const [bx, by] = mid(before), [nx, ny] = mid(now);
+          zoom.x += nx - bx; zoom.y += ny - by;
+          zoomAt(nx, ny, zoom.s * dist(now) / dist(before));
+        } else if (now.length === 1 && zoom.s > 1) {
+          zoom.x += dx; zoom.y += dy;
+          applyZoom();
+        }
+      });
+      const end = (e) => {
+        if (!zoom.pointers.delete(e.pointerId) || zoom.pointers.size > 0) return;
+        if (e.type === 'pointercancel' || zoom.moved || zoom.multi) return;
+        const t = Date.now();
+        clearTimeout(zoom.tapTimer);
+        if (t - zoom.lastTap < 300) {
+          zoom.lastTap = 0;
+          if (zoom.s > 1) resetZoom(); else zoomAt(e.clientX, e.clientY, 2.5);
+        } else {
+          zoom.lastTap = t;
+          // 拡大中は誤って閉じない（✕ボタンか、ダブルタップで元の大きさに戻す）
+          if (zoom.s === 1) zoom.tapTimer = setTimeout(closeLightbox, 300);
+        }
+      };
+      box.addEventListener('pointerup', end);
+      box.addEventListener('pointercancel', end);
+      box.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoomAt(e.clientX, e.clientY, zoom.s * Math.exp(-e.deltaY * 0.002));
+      }, { passive: false });
+      window.addEventListener('resize', applyZoom);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !box.classList.contains('hidden')) closeLightbox();
+      });
+    })();
+
+    let searchTimer = null;
+    document.getElementById('search-input').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderFeed, 150);
+    });
 
     updateNavigationUI();
     renderCategories();
