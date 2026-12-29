@@ -417,9 +417,6 @@
     html.theme-eva .compose-title { font-family: var(--font-mincho); font-weight: 900; }
     html.theme-eva .compose-mode { font-family: var(--font-mono); letter-spacing: 0.06em; }
 
-    /* 学問たち */
-    .char-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--post-font-size); line-height: var(--post-line-height); }
-
     /* 色選び */
     .eva-swatch { background: linear-gradient(135deg, #3b1e63 0 50%, #ff8a00 50% 100%); }
   </style>
@@ -496,7 +493,7 @@
         <div class="px-3 pt-1 pb-4 flex items-center gap-2.5">
           <img src="./icons/favicon.svg" alt="" class="w-8 h-8">
           <span class="text-xl font-extrabold tracking-tight eva-title">X-Note</span>
-          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.9</span>
+          <span class="text-[11px] theme-sub ml-auto eva-mono">v4.10</span>
         </div>
         <div class="eva-only eva-sys">PERSONAL ARCHIVE SYSTEM<br>STATUS: <b>ONLINE</b></div>
         <button id="nav-btn-all" onclick="setFilter('all')" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 transition text-[15px]">
@@ -507,9 +504,6 @@
         </button>
         <button id="nav-btn-media" onclick="setFilter('media')" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 transition text-[15px]">
           <i data-lucide="image" class="w-5 h-5"></i> <span>メディア</span>
-        </button>
-        <button id="nav-btn-chars" onclick="setFilter('chars')" class="w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 transition text-[15px]">
-          <i data-lucide="users" class="w-5 h-5"></i> <span>学問たち</span>
         </button>
         <button onclick="openCategoryModal()" class="lg:hidden w-full flex items-center gap-4 px-4 py-3 rounded-full hover:bg-white/5 theme-sub hover:text-white transition text-[15px]">
           <i data-lucide="folder-kanban" class="w-5 h-5"></i> <span>タブ管理</span>
@@ -681,7 +675,6 @@
     <button id="m-nav-all" onclick="setFilter('all')" class="p-2 rounded-full transition"><i data-lucide="home" class="w-5 h-5"></i></button>
     <button id="m-nav-bookmark" onclick="setFilter('bookmark')" class="p-2 rounded-full transition"><i data-lucide="bookmark" class="w-5 h-5"></i></button>
     <button id="m-nav-media" onclick="setFilter('media')" class="p-2 rounded-full transition"><i data-lucide="image" class="w-5 h-5"></i></button>
-    <button id="m-nav-chars" onclick="setFilter('chars')" class="p-2 rounded-full transition" aria-label="学問たち"><i data-lucide="users" class="w-5 h-5"></i></button>
     <button onclick="openCategoryModal()" class="p-2 theme-sub hover:text-white"><i data-lucide="folder-kanban" class="w-5 h-5"></i></button>
     <button onclick="openDisplayModal()" class="p-2 theme-sub hover:text-white"><i data-lucide="sliders" class="w-5 h-5"></i></button>
   </nav>
@@ -865,13 +858,6 @@
         </div>
 
         <div class="border-t theme-border pt-4">
-          <label class="flex items-center gap-2 font-bold cursor-pointer">
-            <input id="chars-home-toggle" type="checkbox" class="accent-sky-500" onchange="updateThemeSetting('charsHome', this.checked); renderCharFeed()">
-            「学問たち」のつぶやきをホームに流す
-          </label>
-        </div>
-
-        <div class="border-t theme-border pt-4">
           <label class="block font-bold mb-2">データ</label>
           <div class="grid grid-cols-2 gap-2">
             <button id="backup-btn" onclick="downloadBackup()" class="py-2 border theme-border rounded-lg hover:bg-white/5">バックアップを保存</button>
@@ -1006,8 +992,6 @@
     let categories = ['すべて', '日記', 'メモ', 'アイデア'];
     let currentCategory = 'すべて';
     let currentFilter = 'all';
-    let charMod = null;            // characters.js（読み込めなくてもノートは普通に使える）
-    let currentChar = null;        // 「学問たち」で1人だけ表示しているとき、その人のキー
     let editingPostId = null;
     let replyParentId = null;
 
@@ -1603,9 +1587,6 @@
       if (slider) slider.value = w;
       if (label) label.textContent = `${w}px`;
 
-      const charsToggle = document.getElementById('chars-home-toggle');
-      if (charsToggle) charsToggle.checked = themeSettings.charsHome !== false;
-
       root.classList.toggle('theme-light', themeSettings.bgMode === 'light');
       root.classList.toggle('dark', themeSettings.bgMode !== 'light');
       root.classList.toggle('theme-eva', themeSettings.bgMode === 'eva');
@@ -1932,7 +1913,6 @@
 
     window.selectCategory = function(cat) {
       currentCategory = cat;
-      if (currentFilter === 'chars') { currentFilter = 'all'; currentChar = null; updateNavigationUI(); }
       renderCategories();
       renderFeed();
       const activeTabEl = document.getElementById(`tab-btn-${categories.indexOf(cat)}`);
@@ -2014,7 +1994,7 @@
     }, { passive: true });
 
     function updateNavigationUI() {
-      const filters = ['all', 'bookmark', 'media', 'chars'];
+      const filters = ['all', 'bookmark', 'media'];
       filters.forEach(f => {
         const pcBtn = document.getElementById(`nav-btn-${f}`);
         const mBtn = document.getElementById(`m-nav-${f}`);
@@ -2069,27 +2049,12 @@
         document.getElementById('filter-banner-icon').innerHTML = `<i data-lucide="image" class="w-4 h-4"></i>`;
         document.getElementById('filter-banner-title').textContent = `メディア付きポスト一覧（${count} 件）`;
         document.getElementById('filter-banner-desc').textContent = '写真や動画・リンクが含まれるポストのみを表示しています';
-      } else if (currentFilter === 'chars') {
-        const c = charMod?.CHARACTERS[currentChar];
-        profileSec.classList.add('hidden');
-        filterBanner.classList.remove('hidden');
-        backBtn.classList.remove('hidden');
-        titleEl.textContent = c ? c.name : '学問たち';
-        badgeEl.classList.add('hidden');
-        subEl.textContent = c ? c.handle : '';
-        subEl.classList.toggle('hidden', !c);
-        document.getElementById('filter-banner-icon').innerHTML = c
-          ? `<img src="${c.avatar}" alt="" class="w-8 h-8 rounded-full object-cover">`
-          : `<i data-lucide="users" class="w-4 h-4"></i>`;
-        document.getElementById('filter-banner-title').textContent = c ? c.name : '学問たちのつぶやき';
-        document.getElementById('filter-banner-desc').textContent = c ? c.bio : '病理学・脳解剖学・微生物学が、気まぐれな時間につぶやきます(架空のアカウント)';
       }
       lucide.createIcons();
     }
 
     window.setFilter = function(f) {
       currentFilter = f;
-      currentChar = null;
       updateNavigationUI();
       renderFeed();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3711,98 +3676,6 @@
       return parts.filter(Boolean).join(' ').toLowerCase();
     }
 
-    // =========================================================================
-    // ★ 学問たち（病理学・脳解剖学・微生物学の擬人化アカウント）
-    //    つぶやきは characters.js の時刻表から作るだけで、データベースには保存しない
-    // =========================================================================
-    let charLikes = new Set();
-    try { charLikes = new Set(JSON.parse(localStorage.getItem('xnote:charLikes') || '[]')); } catch (e) {}
-
-    function visibleCharPosts(query) {
-      if (!charMod || isSelectMode) return [];
-      const inHome = currentFilter === 'all' && currentCategory === 'すべて' && themeSettings.charsHome !== false;
-      if (currentFilter !== 'chars' && !inHome) return [];
-      return charMod.timeline().filter(p => {
-        const all = [p, ...p.replies];
-        if (currentChar && !all.some(q => q.c === currentChar)) return false;
-        return !query || all.some(q => `${charMod.CHARACTERS[q.c].name} ${q.text}`.toLowerCase().includes(query));
-      }).map(p => ({ ...p, isChar: true }));
-    }
-
-    function buildCharThreadHtml(root) {
-      const items = [root, ...root.replies];
-      return items.map((p, i) => {
-        const c = charMod.CHARACTERS[p.c];
-        const liked = charLikes.has(p.id);
-        return `
-        <div id="post-item-${p.id}" class="flex gap-3 ${i ? 'pt-3' : ''}">
-          <div class="flex flex-col items-center shrink-0">
-            <img src="${c.avatar}" alt="${c.name}" onclick="openChar('${p.c}')" class="w-10 h-10 rounded-full object-cover border theme-border cursor-pointer">
-            ${i < items.length - 1 ? `<div class="w-0.5 flex-1 thread-line my-1"></div>` : ''}
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-x-1.5 gap-y-0.5 flex-wrap min-w-0 post-meta mb-0.5">
-              <button onclick="openChar('${p.c}')" class="post-name hover:underline">${c.name}</button>
-              <span>${c.handle}</span>
-              <span>${postDateLabel(p.createdAt)}</span>
-            </div>
-            <div class="char-text">${linkifyText(p.text)}</div>
-            <div class="flex items-center gap-2 mt-1.5 -ml-2 text-[13px] select-none">
-              <button onclick="toggleCharLike('${p.id}')" class="act-btn ${liked ? 'is-on' : ''}" title="いいね" aria-pressed="${liked}">
-                <span class="act-ic"><svg class="w-[18px] h-[18px]" fill="${liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z"/></svg></span>
-              </button>
-              <button onclick="copyCharPost('${p.id}')" class="act-btn" title="このポストをコピー">
-                <span class="act-ic"><i data-lucide="copy" class="w-[17px] h-[17px]"></i></span>
-              </button>
-              <button onclick="copyCharPost('${p.id}', true)" class="act-btn act-gemini" title="コピーしてGeminiで調べる">
-                <span class="act-ic">${GEMINI_ICON_LG}</span>
-              </button>
-            </div>
-          </div>
-        </div>`;
-      }).join('');
-    }
-
-    window.openChar = function(key) {
-      currentFilter = 'chars';
-      currentChar = key;
-      updateNavigationUI();
-      renderFeed();
-      window.scrollTo({ top: 0 });
-    };
-    window.toggleCharLike = function(id) {
-      if (charLikes.has(id)) charLikes.delete(id); else charLikes.add(id);
-      try { localStorage.setItem('xnote:charLikes', JSON.stringify([...charLikes].slice(-500))); } catch (e) {}
-      renderFeed();
-    };
-    window.copyCharPost = function(id, gemini = false) {
-      const p = charMod.timeline().flatMap(t => [t, ...t.replies]).find(q => q.id === id);
-      if (!p) return;
-      if (gemini) { sendToGemini(p.text); return; }
-      copyTextSync(p.text);
-      showToast('ポストをコピーしました');
-    };
-    window.renderCharFeed = () => renderFeed();
-
-    // 次のつぶやきの時刻になったら一覧に足す。スリープ明けは画面に戻ったときに追いつく
-    let charTimer = null;
-    function scheduleCharTick() {
-      clearTimeout(charTimer);
-      const wait = charMod.nextAt() - Date.now() + 500;
-      charTimer = setTimeout(charTick, Math.min(Math.max(wait, 1000), 3600000));
-    }
-    function charTick() {
-      if (!charMod) return;
-      renderFeed();
-      scheduleCharTick();
-    }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) charTick(); });
-    import('./characters.js').then(m => {
-      charMod = m;
-      updateNavigationUI();
-      charTick();
-    }).catch(e => console.warn('characters', e));
-
     function renderFeed() {
       const list = document.getElementById('feed-list');
       const query = document.getElementById('search-input').value.trim().toLowerCase();
@@ -3828,7 +3701,6 @@
       });
 
       const filteredRoots = rootPosts.filter(post => {
-        if (currentFilter === 'chars') return false;
         const threadPosts = [post, ...(childrenMap[post.id] || [])];
         if (currentCategory !== 'すべて' && post.category !== currentCategory) return false;
         if (currentFilter === 'bookmark' && !threadPosts.some(tp => tp.bookmarked)) return false;
@@ -3839,20 +3711,10 @@
         return true;
       });
 
-      // 選択・削除の対象は自分のポストだけ。擬人化アカウントのつぶやきは表示にだけ混ぜる
-      feedPostIds = filteredRoots.flatMap(p => [p.id, ...(childrenMap[p.id] || []).map(r => r.id)]);
-      const chars = visibleCharPosts(query);
-      if (chars.length) {
-        filteredRoots.push(...chars);
-        filteredRoots.sort((a, b) => {
-          if (currentFilter === 'all' && !!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
-          return (b.createdAt || 0) - (a.createdAt || 0);
-        });
-      }
-
-      const key = JSON.stringify([currentFilter, currentCategory, query, currentChar]);
+      const key = JSON.stringify([currentFilter, currentCategory, query]);
       if (key !== feedKey) { feedKey = key; feedLimit = FEED_PAGE; }
       feedRootIds = filteredRoots.map(p => p.id);
+      feedPostIds = filteredRoots.flatMap(p => [p.id, ...(childrenMap[p.id] || []).map(r => r.id)]);
       document.getElementById('feed-more').classList.toggle('hidden', filteredRoots.length <= feedLimit);
 
       if (filteredRoots.length === 0) {
@@ -3862,8 +3724,6 @@
           ? 'まだブックマークされたポストがありません。各ポストのリボンアイコンから保存できます。'
           : currentFilter === 'media'
           ? '写真や動画付きのポストがありません。'
-          : currentFilter === 'chars'
-          ? 'まだ誰もつぶやいていません。'
           : 'まだポストがありません。「ポストする」（スマホは右下の＋）から最初の1件を書けます。';
         list.innerHTML = `<div class="p-12 text-center text-sm theme-sub">${emptyMsg}</div>`;
         articleCache.clear();
@@ -3874,7 +3734,7 @@
       const freshEls = [];
       filteredRoots.slice(0, feedLimit).forEach(root => {
         const replies = childrenMap[root.id] || [];
-        let html = root.isChar ? buildCharThreadHtml(root) : buildPostItemHtml(root, false, replies.length > 0, replies.length, quoteCountMap[root.id] || 0);
+        let html = buildPostItemHtml(root, false, replies.length > 0, replies.length, quoteCountMap[root.id] || 0);
         replies.forEach((rep, idx) => {
           html += buildPostItemHtml(rep, true, idx < replies.length - 1, 0, quoteCountMap[rep.id] || 0);
         });
@@ -3911,7 +3771,6 @@
       });
 
       freshEls.forEach(el => hydrateMediaImages(el));
-      if (chars.length && freshEls.length) lucide.createIcons();
       hydrateTweetCards();
     }
 
@@ -4266,6 +4125,7 @@
       searchTimer = setTimeout(renderFeed, 150);
     });
 
+    try { localStorage.removeItem('xnote:charLikes'); } catch (e) {} // v4.9の「学問たち」の後片付け
     updateNavigationUI();
     renderCategories();
     renderEditor();
